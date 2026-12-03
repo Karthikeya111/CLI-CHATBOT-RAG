@@ -2,7 +2,7 @@
 PrintFlow Onboarding Assistant — clean RAG chatbot with LangChain tool use
 
 Pipeline:
-  1. Load the markdown docs in ../data.
+  1. Load the markdown docs in data/.
   2. Split them into overlapping chunks with LangChain's text splitter.
   3. Embed chunks locally with HuggingFace embeddings and store them in a
      persistent ChromaDB collection.
@@ -25,7 +25,7 @@ from typing import List
 
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -34,11 +34,12 @@ from langchain_text_splitters import (
     MarkdownHeaderTextSplitter,
     RecursiveCharacterTextSplitter,
 )
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-CHROMA_DIR = Path(__file__).resolve().parent.parent / ".chroma_db"
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+CHROMA_DIR = Path(__file__).resolve().parent / ".chroma_db"
 COLLECTION_NAME = "printflow_docs"
 
-# Higher-quality sentence embedding model requested by the user.
+# MPNet retrieves better than MiniLM on these docs, at the cost of a larger download.
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-mpnet-base-v2"
 
 GEMINI_MODEL = "gemini-2.5-flash"
@@ -195,7 +196,7 @@ def load_and_index_documents() -> Retriever:
 # Step 2: Tool
 # ---------------------------------------------------------------------------
 
-# Do not change this dict.
+# Source of truth for which plans include which features.
 FEATURE_PLAN_MAP = {
     "api_access":         ["pro", "enterprise"],
     "webhooks":           ["pro", "enterprise"],
@@ -383,7 +384,14 @@ class Assistant:
                 )
             )
 
-        followup_messages = prompt_history + [user_message, first_response] + tool_messages
+        # The system rules must be sent again here: this call bypasses CHAT_PROMPT.
+        followup_messages = [
+            SystemMessage(content=SYSTEM_INSTRUCTION),
+            *prompt_history,
+            user_message,
+            first_response,
+            *tool_messages,
+        ]
         final_response = self.llm_with_tools.invoke(followup_messages)
         self._store_turn(user_message, first_response, tool_messages, final_response)
         return self._message_text(final_response)
@@ -437,7 +445,7 @@ def build_assistant(retriever: Retriever) -> Assistant:
 
 
 # ---------------------------------------------------------------------------
-# Step 4: Chat loop — do not change the interface
+# Step 4: Chat loop
 # ---------------------------------------------------------------------------
 
 def main():

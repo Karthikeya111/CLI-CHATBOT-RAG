@@ -7,12 +7,7 @@ Usage:
     python eval_harness.py
 """
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent / "starter"))
-
-from solution import build_assistant, load_and_index_documents  # noqa: E402
+from assistant import build_assistant, load_and_index_documents
 
 TEST_CASES = [
     {
